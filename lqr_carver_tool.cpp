@@ -16,6 +16,51 @@ using Magick::Image;
 // Константа смещения, рекомендованная в документации lqr (от 100 до 10000)
 const int BIAS_FACTOR = 5000;
 
+struct ImageSize {
+    unsigned int width;
+    unsigned int height;
+    ImageSize(unsigned int width, unsigned int height) {
+        this->width = width;
+        this->height = height;
+    }
+    ImageSize(Image& image) {
+        this->width = image.columns();
+        this->height = image.rows();
+    }
+};
+
+ImageSize stretch_to_aspect_ratio(ImageSize source_size, ImageSize rational_aspect_ratio) {
+    double source_aspect_ratio = static_cast<double>(source_size.width) / source_size.height;
+    double target_aspect_ratio =
+        static_cast<double>(rational_aspect_ratio.width) / rational_aspect_ratio.height;
+    double ratio_of_aspect_ratios = source_aspect_ratio / target_aspect_ratio;
+    if (ratio_of_aspect_ratios == 1.0)
+        return source_size;
+    else if (ratio_of_aspect_ratios > 1.0) {
+        unsigned int new_height = std::round(source_size.width / target_aspect_ratio);
+        return ImageSize(source_size.width, new_height);
+    } else {
+        unsigned int new_width = std::round(source_size.height * target_aspect_ratio);
+        return ImageSize(new_width, source_size.height);
+    }
+}
+
+ImageSize shrink_to_aspect_ratio(ImageSize source_size, ImageSize rational_aspect_ratio) {
+    double source_aspect_ratio = static_cast<double>(source_size.width) / source_size.height;
+    double target_aspect_ratio =
+        static_cast<double>(rational_aspect_ratio.width) / rational_aspect_ratio.height;
+    double ratio_of_aspect_ratios = source_aspect_ratio / target_aspect_ratio;
+    if (ratio_of_aspect_ratios == 1.0)
+        return source_size;
+    else if (ratio_of_aspect_ratios > 1.0) {
+        unsigned int new_width = std::round(source_size.height * target_aspect_ratio);
+        return ImageSize(new_width, source_size.height);
+    } else {
+        unsigned int new_height = std::round(source_size.width / target_aspect_ratio);
+        return ImageSize(source_size.width, new_height);
+    }
+}
+
 void save_image(Image& image, const string& output_path) {
     cerr << "Сохранение" << endl;
     image.write(output_path);
@@ -192,18 +237,36 @@ Image perform_lqr_rescale(Image& image, int target_width, int target_height,
 int main(int argc, char** argv) {
     cxxopts::Options options(argv[0], " - Liquid rescale (liblqr) image processing");
 
-    options.add_options()("i,input", "Input image file (required)", cxxopts::value<std::string>())(
-        "o,output", "Output image file (required)",
-        cxxopts::value<std::string>())("w,width", "Target width (required)", cxxopts::value<int>())(
-        "h,height", "Target height (required)", cxxopts::value<int>())(
-        "m,mask", "Mask file (optional)",
-        cxxopts::value<std::string>()->default_value(""))("help", "Show help message");
+    options.add_options("Core")("i,input", "Input image file (required)",
+                                cxxopts::value<std::string>())(
+        "o,output", "Output image file (required)", cxxopts::value<std::string>())(
+        "w,width", "Target width", cxxopts::value<int>())("h,height", "Target height",
+                                                          cxxopts::value<int>());
 
+    options.add_options("Modes") // Группировка режимов
+        ("exact", "Exact size (only LQR rescale)", cxxopts::value<bool>())(
+            "stretch", "Strerch image to fit aspect ratio", cxxopts::value<bool>())(
+            "shrink", "Shrink image to fit aspect ratio", cxxopts::value<bool>())(
+            "fit", "Strerch and downscale image to the target size", cxxopts::value<bool>());
+
+    options.add_options("Optional")("m,mask", "Mask file (optional)",
+                                    cxxopts::value<std::string>()->default_value(""))(
+        "help", "Show help message");
     try {
         auto result = options.parse(argc, argv);
 
         if (result.count("help") || argc == 1) {
-            std::cout << options.help() << std::endl;
+            std::cout << options.help() << "\n";
+            std::cout << "Mode \"exact\" takes width and height and performs LQR scale "
+                      << "to fit exact size\n";
+            std::cout << "Mode \"stretch\" streches the image to fit aspect ratio "
+                      << "that given as rational number represented by width and height arguments."
+                      << "\n";
+            std::cout << "Mode \"shrink\" shrinks the image to fit aspect ratio "
+                      << "that given as rational number represented by width and height arguments."
+                      << "\n";
+            std::cout << "Mode \"fit\" streches the image to fit aspect ratio "
+                      << "than scales image down to fit the given size.";
             return 0;
         }
 
@@ -216,14 +279,16 @@ int main(int argc, char** argv) {
         // 3. Получение и обработка значений
         string input_file = result["input"].as<std::string>();
         string output_file = result["output"].as<std::string>();
-        int target_width = result["width"].as<int>();
-        int target_height = result["height"].as<int>();
+        int input_width = result["width"].as<int>();
+        int input_height = result["height"].as<int>();
         string mask_file = result["mask"].as<std::string>();
+        unsigned int target_width{}, target_height{};
+        bool fit = false;
 
         std::cerr << "Input file: " << input_file << endl;
         std::cerr << "Output file: " << output_file << endl;
-        std::cerr << "Width value: " << target_width << endl;
-        std::cerr << "Height value: " << target_height << endl;
+        std::cerr << "Width value: " << input_width << endl;
+        std::cerr << "Height value: " << input_height << endl;
         if (mask_file.empty())
             std::cerr << "The mask file is not set." << endl;
         else
@@ -234,11 +299,57 @@ int main(int argc, char** argv) {
         Image image;
         cerr << "Reading input file..." << endl;
         image.read(input_file);
-        cerr << "Done reading input file. Image initialized (" << image.columns() << "x"
-             << image.rows() << ")." << endl;
+        ImageSize source_image_size(image);
+        cerr << "Done reading input file. Image initialized (" << source_image_size.width << "x"
+             << source_image_size.height << ")." << endl;
+
+        auto modes = options.parse(argc, argv);
+
+        int mode_count = 0;
+        if (result.count("exact"))
+            mode_count++;
+        if (result.count("stretch"))
+            mode_count++;
+        if (result.count("shrink"))
+            mode_count++;
+        if (result.count("fit"))
+            mode_count++;
+
+        if (mode_count != 1) {
+            throw std::runtime_error(
+                "Должен быть выбран ровно один режим: --exact, --stretch, --shrink или --fit.");
+        }
+
+        if (modes.count("exact")) {
+            std::cerr << "Режим 1: Точный размер." << std::endl;
+            target_width = input_width;
+            target_height = input_height;
+        } else if (modes.count("stretch")) {
+            ImageSize target_aspect_ratio(input_width, input_height);
+            std::cerr << "Режим 2: Растягивание холста (соотношение)." << std::endl;
+            ImageSize target_size = stretch_to_aspect_ratio(source_image_size, target_aspect_ratio);
+            target_width = target_size.width;
+            target_height = target_size.height;
+        } else if (modes.count("shrink")) {
+            ImageSize target_aspect_ratio(input_width, input_height);
+            std::cerr << "Режим 3: Shrinking canvas (aspect ratio)." << std::endl;
+            ImageSize target_size = shrink_to_aspect_ratio(source_image_size, target_aspect_ratio);
+            target_width = target_size.width;
+            target_height = target_size.height;
+        } else if (modes.count("fit")) {
+            ImageSize target_aspect_ratio(input_width, input_height);
+            std::cerr << "Режим 4: downscaling." << std::endl;
+            ImageSize target_size = stretch_to_aspect_ratio(source_image_size, target_aspect_ratio);
+            target_width = target_size.width;
+            target_height = target_size.height;
+            fit = true;
+        }
+        // ... и так далее для --shrink и --fit
 
         cerr << "Calling function perform_lqr_rescale()..." << endl;
         Image rescaled_image = perform_lqr_rescale(image, target_width, target_height, mask_file);
+        if (fit)
+            rescaled_image.resize(Geometry(input_width, input_height));
         cerr << "Exit from function perform_lqr_rescale()" << endl;
         save_image(rescaled_image, output_file);
     } catch (const cxxopts::exceptions::exception& e) {
