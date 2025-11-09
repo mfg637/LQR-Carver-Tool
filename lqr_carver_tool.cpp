@@ -411,15 +411,19 @@ int main(int argc, char** argv) {
             target_size = stretch_to_aspect_ratio(source_image_size, target_aspect_ratio);
             target_width = target_size->width;
             target_height = target_size->height;
+            fit = true;
             break;
         }
 
         cerr << "Calling function perform_lqr_rescale()..." << endl;
         Image rescaled_image =
             perform_lqr_rescale(image, target_width, target_height, cli_arguments.mask_file);
-        if (fit)
-            rescaled_image.resize(
-                Geometry(cli_arguments.input_width, cli_arguments.input_height));
+        if (fit) {
+            Geometry downscale(cli_arguments.input_width, cli_arguments.input_height);
+            downscale.greater(true);
+            downscale.less(false);
+            rescaled_image.resize(downscale);
+        }
         cerr << "Exit from function perform_lqr_rescale()" << endl;
         Magick::ColorspaceType output_colorspace = input_colorspace;
         if (cli_arguments.sRGB)
