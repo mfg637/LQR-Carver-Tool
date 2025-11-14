@@ -17,7 +17,7 @@ const Magick::StorageType IMAGICK_PIXEL_TYPE = Magick::ShortPixel;
 const LqrColDepth LQR_PIXEL_TYPE = LQR_COLDEPTH_16I;
 const string PIXEL_TYPE_STRING("int16");
 
-const int BIAS_FACTOR = 5000;
+inline int bias_factor = 5000;
 
 struct ImageChannels {
     int count;

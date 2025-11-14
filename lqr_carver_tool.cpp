@@ -73,7 +73,8 @@ std::variant<CommandLineArguments, int> command_line_processing(int argc, char**
         "l,loglevel", "logging level (E, W, I, D or ERROR, WARNING, INFO, DEBUG)",
         cxxopts::value<std::string>()->default_value("W"))(
         "8bit", "Save as 8 bit per subpixel image",
-        cxxopts::value<bool>()->default_value("false"));
+        cxxopts::value<bool>()->default_value("false"))(
+        "b,bias", "Mask bias factor", cxxopts::value<int>()->default_value("5000"));
     auto commandline_parsing_result = options.parse(argc, argv);
 
     if (commandline_parsing_result.count("help") || argc == 1) {
@@ -114,6 +115,8 @@ std::variant<CommandLineArguments, int> command_line_processing(int argc, char**
     result.sRGB = commandline_parsing_result["srgb"].as<bool>();
     result.image_quality = commandline_parsing_result["quality"].as<size_t>();
     result.save8bit = commandline_parsing_result["8bit"].as<bool>();
+
+    bias_factor = commandline_parsing_result["bias"].as<int>();
 
     int mode_count = commandline_parsing_result.count("exact") +
                      commandline_parsing_result.count("stretch") +

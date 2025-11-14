@@ -94,6 +94,7 @@ void load_image_from_carver(Image& result_image, LqrCarver* carver, size_t final
 Image perform_lqr_rescale(Image& image, int target_width, int target_height,
                           const std::optional<string>& mask_path) {
     logger.debug << "Enter the fuction perform_lqr_rescale()." << endl;
+    logger.debug << "Bias factor is: " << bias_factor << endl;
 
     Image mask_img;
 
@@ -143,13 +144,13 @@ Image perform_lqr_rescale(Image& image, int target_width, int target_height,
                            mask_buffer.data());
 
             logger.debug << "Applying bias from mask" << endl;
-            LqrRetVal status = lqr_carver_bias_add_rgb(carver, mask_buffer.data(), BIAS_FACTOR,
+            LqrRetVal status = lqr_carver_bias_add_rgb(carver, mask_buffer.data(), bias_factor,
                                                        mask_channels);
 
             if (status != LQR_OK) {
                 logger.error << "Bias addition error. Error code: " << status << endl;
             } else {
-                logger.info << "Mask sucessfully aplied with bias: " << BIAS_FACTOR << endl;
+                logger.info << "Mask sucessfully aplied with bias: " << bias_factor << endl;
             }
         }
     }
