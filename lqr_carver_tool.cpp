@@ -5,7 +5,11 @@
 
 #include "lqr_processing.hpp"
 
-using std::cerr;
+#include "logging.hpp"
+#include <optional>
+
+static Logger logger("main", std::optional<LoggingLevel>{});
+
 using std::endl;
 using std::string;
 
@@ -67,11 +71,11 @@ void save_image(Image& image, const string& output_path,
         image.depth(8);
     size_t image_quality = quality.value_or(90);
     image.quality(image_quality);
-    cerr << "Сохранение" << endl;
+    logger.info << "Saving image..." << endl;
     image.write(output_path);
 
-    std::cout << "Успешно сохранено: " << output_path << " (" << image.columns() << "x"
-              << image.rows() << ")" << "\n";
+    logger.info << "Saving is done: " << output_path << " (" << image.columns() << "x"
+                << image.rows() << ")" << "\n";
 }
 
 enum ProcessingMode { EXACT, STRETCH, SHRINK, FIT };
@@ -86,6 +90,41 @@ struct CommandLineArguments {
     size_t image_quality;
     ProcessingMode mode;
 };
+
+LoggingLevel cxxopts_logging_parser(const std::string& arg) {
+    if (arg == "E" || arg == "ERROR") {
+        return ERROR_L;
+    }
+    if (arg == "W" || arg == "WARNING") {
+        return WARNING_L;
+    }
+    if (arg == "I" || arg == "INFO") {
+        return INFO_L;
+    }
+    if (arg == "D" || arg == "DEBUG") {
+        return DEBUG_L;
+    }
+
+    throw cxxopts::exceptions::parsing("Invalid loglevel value: " + arg +
+                                       ". Expected E, W, I, D or full name.");
+}
+
+LoggingLevel parse_logging_level(const std::string& text) {
+    LoggingLevel result;
+    if (text == "E" || text == "ERROR") {
+        result = ERROR_L;
+    } else if (text == "W" || text == "WARNING") {
+        result = WARNING_L;
+    } else if (text == "I" || text == "INFO") {
+        result = INFO_L;
+    } else if (text == "D" || text == "DEBUG") {
+        result = DEBUG_L;
+    } else {
+        throw cxxopts::exceptions::parsing("Invalid value for loglevel: " + text);
+    }
+
+    return result;
+}
 
 std::variant<CommandLineArguments, int> command_line_processing(int argc, char** argv) {
     cxxopts::Options options(argv[0], " - Liquid rescale (liblqr) image processing");
@@ -107,7 +146,9 @@ std::variant<CommandLineArguments, int> command_line_processing(int argc, char**
         "help", "Show help message")("srgb", "Save image as sRGB",
                                      cxxopts::value<bool>()->default_value("false"))(
         "q,quality", "Save image with given quality",
-        cxxopts::value<size_t>()->default_value("90"));
+        cxxopts::value<size_t>()->default_value("90"))(
+        "l,loglevel", "logging level (E, W, I, D or ERROR, WARNING, INFO, DEBUG)",
+        cxxopts::value<std::string>()->default_value("W"));
     auto commandline_parsing_result = options.parse(argc, argv);
 
     if (commandline_parsing_result.count("help") || argc == 1) {
@@ -134,6 +175,11 @@ std::variant<CommandLineArguments, int> command_line_processing(int argc, char**
         throw std::runtime_error("Required arguments is not set.");
     }
 
+    LoggingLevel global_level =
+        parse_logging_level(commandline_parsing_result["loglevel"].as<std::string>());
+    LoggingManager& lm = LoggingManager::get_logging_manager();
+    lm.set_global_logging_level(global_level);
+
     CommandLineArguments result;
     result.input_file = commandline_parsing_result["input"].as<std::string>();
     result.output_file = commandline_parsing_result["output"].as<std::string>();
@@ -158,28 +204,28 @@ std::variant<CommandLineArguments, int> command_line_processing(int argc, char**
                                  "--exact, --stretch, --shrink или --fit.");
     }
 
-    std::cerr << "Input file: " << result.input_file << endl;
-    std::cerr << "Output file: " << result.output_file << endl;
-    std::cerr << "Width value: " << result.input_width << endl;
-    std::cerr << "Height value: " << result.input_height << endl;
+    logger.debug << "Input file: " << result.input_file << endl;
+    logger.debug << "Output file: " << result.output_file << endl;
+    logger.debug << "Width value: " << result.input_width << endl;
+    logger.debug << "Height value: " << result.input_height << endl;
     if (result.mask_file.empty())
-        std::cerr << "The mask file is not set." << endl;
+        logger.debug << "The mask file is not set." << endl;
     else
-        std::cerr << "Mask file: " << result.mask_file << endl;
-    std::cerr << "Save as sRGB: " << result.sRGB << endl;
-    std::cerr << "Image quality: " << result.image_quality << endl;
+        logger.debug << "Mask file: " << result.mask_file << endl;
+    logger.debug << "Save as sRGB: " << result.sRGB << endl;
+    logger.debug << "Image quality: " << result.image_quality << endl;
 
     if (commandline_parsing_result.count("exact")) {
-        std::cerr << "Mode 1: Exact size." << std::endl;
+        logger.debug << "Mode 1: Exact size." << std::endl;
         result.mode = EXACT;
     } else if (commandline_parsing_result.count("stretch")) {
-        std::cerr << "Mode 2: Stretching canvas (by aspect ratio)." << std::endl;
+        logger.debug << "Mode 2: Stretching canvas (by aspect ratio)." << std::endl;
         result.mode = STRETCH;
     } else if (commandline_parsing_result.count("shrink")) {
-        std::cerr << "Mode 3: Shrinking canvas (by aspect ratio)." << std::endl;
+        logger.debug << "Mode 3: Shrinking canvas (by aspect ratio)." << std::endl;
         result.mode = SHRINK;
     } else if (commandline_parsing_result.count("fit")) {
-        std::cerr << "Mode 4: downscaling." << std::endl;
+        logger.debug << "Mode 4: downscaling." << std::endl;
         result.mode = FIT;
     }
 
@@ -198,14 +244,15 @@ int main(int argc, char** argv) {
         bool fit = false;
 
         Magick::InitializeMagick(nullptr);
-        cerr << "Initializing ImageMagick." << endl;
+        logger.debug << "Initializing ImageMagick." << endl;
         Image image;
-        cerr << "Reading input file..." << endl;
+        logger.info << "Reading input file..." << endl;
         image.read(cli_arguments.input_file);
         ImageSize source_image_size(image);
         Magick::ColorspaceType input_colorspace = image.colorSpace();
-        cerr << "Done reading input file. Image initialized (" << source_image_size.width
-             << "x" << source_image_size.height << ")." << endl;
+        logger.debug << "Done reading input file. Image initialized ("
+                     << source_image_size.width << "x" << source_image_size.height << ")."
+                     << endl;
 
         ImageSize target_aspect_ratio(cli_arguments.input_width, cli_arguments.input_height);
         std::optional<ImageSize> target_size;
@@ -233,7 +280,8 @@ int main(int argc, char** argv) {
             break;
         }
 
-        cerr << "Calling function perform_lqr_rescale()..." << endl;
+        logger.info << "Preparing to perform Liquid rescale" << endl;
+        logger.debug << "Calling function perform_lqr_rescale()..." << endl;
         Image rescaled_image =
             perform_lqr_rescale(image, target_width, target_height, cli_arguments.mask_file);
         if (fit) {
@@ -242,7 +290,7 @@ int main(int argc, char** argv) {
             downscale.less(false);
             rescaled_image.resize(downscale);
         }
-        cerr << "Exit from function perform_lqr_rescale()" << endl;
+        logger.debug << "Exit from function perform_lqr_rescale()" << endl;
         Magick::ColorspaceType output_colorspace = input_colorspace;
         if (cli_arguments.sRGB)
             output_colorspace = Magick::sRGBColorspace;
@@ -254,11 +302,13 @@ int main(int argc, char** argv) {
         std::cerr << "User --help to see a list of arguments." << "\n";
         return 1;
     } catch (const Magick::Exception& error) {
-        cerr << "Произошла ошибка Magick++: " << error.what() << endl;
+        logger.error << "Magick++ exception: " << error.what() << endl;
+        return 1;
     } catch (const std::runtime_error& error) {
-        cerr << "Ошибка: " << error.what() << endl;
+        logger.error << "std::runtime_error: " << error.what() << endl;
+        return 1;
     } catch (const std::exception& e) {
-        std::cerr << "Error: " << e.what() << std::endl;
+        logger.error << "Basic exception: " << e.what() << std::endl;
         return 1;
     }
 

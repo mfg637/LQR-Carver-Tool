@@ -38,6 +38,7 @@ pkg_check_modules(LQR REQUIRED lqr-1)
 add_executable(lqr_carver_tool 
     lqr_carver_tool.cpp
     lqr_processing.cpp
+    logging.cpp
 )
 
 target_compile_options(lqr_carver_tool 

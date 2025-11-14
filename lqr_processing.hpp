@@ -5,7 +5,6 @@
 #include <Magick++.h>
 #include <lqr.h> // Библиотека liblqr
 
-using std::cerr;
 using std::endl;
 using std::string;
 using std::vector;
@@ -18,7 +17,6 @@ const Magick::StorageType IMAGICK_PIXEL_TYPE = Magick::ShortPixel;
 const LqrColDepth LQR_PIXEL_TYPE = LQR_COLDEPTH_16I;
 const string PIXEL_TYPE_STRING("int16");
 
-// Константа смещения, рекомендованная в документации lqr (от 100 до 10000)
 const int BIAS_FACTOR = 5000;
 
 struct ImageChannels {
