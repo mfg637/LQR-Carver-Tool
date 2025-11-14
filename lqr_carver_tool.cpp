@@ -3,9 +3,9 @@
 #include <iostream>
 #include <variant>
 
-#include "lqr_processing.hpp"
-
+#include "image_geometry.hpp"
 #include "logging.hpp"
+#include "lqr_processing.hpp"
 #include <optional>
 
 static Logger logger("main", std::optional<LoggingLevel>{});
@@ -15,51 +15,6 @@ using std::string;
 
 using Magick::Geometry;
 using Magick::Image;
-
-struct ImageSize {
-    unsigned int width;
-    unsigned int height;
-    ImageSize(unsigned int width, unsigned int height) {
-        this->width = width;
-        this->height = height;
-    }
-    ImageSize(Image& image) {
-        this->width = image.columns();
-        this->height = image.rows();
-    }
-};
-
-ImageSize stretch_to_aspect_ratio(ImageSize source_size, ImageSize rational_aspect_ratio) {
-    double source_aspect_ratio = static_cast<double>(source_size.width) / source_size.height;
-    double target_aspect_ratio =
-        static_cast<double>(rational_aspect_ratio.width) / rational_aspect_ratio.height;
-    double ratio_of_aspect_ratios = source_aspect_ratio / target_aspect_ratio;
-    if (ratio_of_aspect_ratios == 1.0)
-        return source_size;
-    else if (ratio_of_aspect_ratios > 1.0) {
-        unsigned int new_height = std::round(source_size.width / target_aspect_ratio);
-        return ImageSize(source_size.width, new_height);
-    } else {
-        unsigned int new_width = std::round(source_size.height * target_aspect_ratio);
-        return ImageSize(new_width, source_size.height);
-    }
-}
-
-ImageSize shrink_to_aspect_ratio(ImageSize source_size, ImageSize rational_aspect_ratio) {
-    double source_aspect_ratio = static_cast<double>(source_size.width) / source_size.height;
-    double target_aspect_ratio =
-        static_cast<double>(rational_aspect_ratio.width) / rational_aspect_ratio.height;
-    double ratio_of_aspect_ratios = source_aspect_ratio / target_aspect_ratio;
-    if (ratio_of_aspect_ratios == 1.0)
-        return source_size;
-    else if (ratio_of_aspect_ratios > 1.0) {
-        unsigned int new_width = std::round(source_size.height * target_aspect_ratio);
-        return ImageSize(new_width, source_size.height);
-    } else {
-        unsigned int new_height = std::round(source_size.width / target_aspect_ratio);
-        return ImageSize(source_size.width, new_height);
-    }
-}
 
 void save_image(Image& image, const string& output_path,
                 std::optional<Magick::ColorspaceType> colorspace,
@@ -90,24 +45,6 @@ struct CommandLineArguments {
     size_t image_quality;
     ProcessingMode mode;
 };
-
-LoggingLevel cxxopts_logging_parser(const std::string& arg) {
-    if (arg == "E" || arg == "ERROR") {
-        return ERROR_L;
-    }
-    if (arg == "W" || arg == "WARNING") {
-        return WARNING_L;
-    }
-    if (arg == "I" || arg == "INFO") {
-        return INFO_L;
-    }
-    if (arg == "D" || arg == "DEBUG") {
-        return DEBUG_L;
-    }
-
-    throw cxxopts::exceptions::parsing("Invalid loglevel value: " + arg +
-                                       ". Expected E, W, I, D or full name.");
-}
 
 LoggingLevel parse_logging_level(const std::string& text) {
     LoggingLevel result;
