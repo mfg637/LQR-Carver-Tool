@@ -1,12 +1,14 @@
-#include <Magick++.h>
-#include <cxxopts.hpp>
 #include <iostream>
+#include <optional>
 #include <variant>
 
+#include <Magick++.h>
+#include <cxxopts.hpp>
+
 #include "image_geometry.hpp"
+#include "image_utils.hpp"
 #include "logging.hpp"
 #include "lqr_processing.hpp"
-#include <optional>
 
 static Logger logger("main", std::optional<LoggingLevel>{});
 
@@ -15,25 +17,6 @@ using std::string;
 
 using Magick::Geometry;
 using Magick::Image;
-
-void save_image(Image& image, const string& output_path,
-                std::optional<Magick::ColorspaceType> colorspace,
-                std::optional<bool> save_at_8bit, std::optional<size_t> quality) {
-    if (colorspace.has_value())
-        image.colorSpace(colorspace.value());
-    bool convert_to_8bit = save_at_8bit.value_or(false);
-    if (convert_to_8bit)
-        image.depth(8);
-    size_t image_quality = quality.value_or(90);
-    image.quality(image_quality);
-    logger.info << "Saving image..." << endl;
-    image.write(output_path);
-
-    logger.info << "Saving is done: " << output_path << " (" << image.columns() << "x"
-                << image.rows() << ")" << "\n";
-}
-
-enum ProcessingMode { EXACT, STRETCH, SHRINK, FIT };
 
 struct CommandLineArguments {
     string input_file;

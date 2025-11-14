@@ -40,6 +40,7 @@ add_executable(lqr_carver_tool
     lqr_processing.cpp
     logging.cpp
     image_geometry.cpp
+    image_utils.cpp
 )
 
 target_compile_options(lqr_carver_tool 
