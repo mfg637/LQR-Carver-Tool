@@ -41,3 +41,20 @@ ImageSize shrink_to_aspect_ratio(ImageSize source_size, ImageSize rational_aspec
         return ImageSize(source_size.width, new_height);
     }
 }
+
+ImageSize calculate_lqr_target_size(ProcessingMode mode, const ImageSize& source,
+                                    const ImageSize& target_aspect) {
+    ImageSize target_size;
+    switch (mode) {
+    case EXACT:
+        return target_aspect;
+    case STRETCH:
+    case FIT:
+        target_size = stretch_to_aspect_ratio(source, target_aspect);
+        break;
+    case SHRINK:
+        target_size = shrink_to_aspect_ratio(source, target_aspect);
+        break;
+    }
+    return target_size;
+}
