@@ -1,3 +1,7 @@
+/*
+ * Copyright (c) 2025 mfg637
+ * See LICENSE file for licensing details.
+ */
 #pragma once
 
 #include <Magick++.h>

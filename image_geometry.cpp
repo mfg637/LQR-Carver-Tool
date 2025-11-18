@@ -1,3 +1,7 @@
+/*
+ * Copyright (c) 2025 mfg637
+ * See LICENSE file for licensing details.
+ */
 #include "image_geometry.hpp"
 
 ImageSize::ImageSize(unsigned int width, unsigned int height) {

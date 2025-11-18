@@ -1,3 +1,7 @@
+/*
+ * Copyright (c) 2025 mfg637
+ * See LICENSE file for licensing details.
+ */
 #include "image_utils.hpp"
 
 #include "logging.hpp"
